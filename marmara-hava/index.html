@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Marmara Hava — canlı hava durumu ve radar</title>
+<meta name="description" content="Konumuna göre anlık hava durumu, saatlik ve 7 günlük tahmin, Marmara odaklı radar haritası, kar birikimi ve yaklaşan yağmur/kar kütlesi bildirimleri.">
+<meta name="theme-color" content="#0b1220">
+<meta name="color-scheme" content="dark">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" href="./icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="./icons/icon-192.png">
+<link rel="stylesheet" href="./vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="./css/styles.css?v=2.0.0">
+</head>
+<body data-sky="clear" class="boot">
+
+<!-- arka plan katmanları -->
+<div class="sky-bg" data-depth="0.25"></div>
+<div class="aurora" data-depth="0.5"><i></i><i></i><i></i></div>
+<div class="cloud-layer" data-depth="0.9">
+  <span class="blob b1"></span><span class="blob b2"></span><span class="blob b3"></span><span class="blob b4"></span>
+</div>
+<canvas id="fx" aria-hidden="true"></canvas>
+<div id="lightning" aria-hidden="true"></div>
+
+<div class="app">
+
+  <!-- ================= ÜST BAR ================= -->
+  <header class="topbar">
+    <a class="brand" href="./">
+      <span class="brand-mark">
+        <svg viewBox="0 0 48 48" fill="none" aria-hidden="true">
+          <defs>
+            <linearGradient id="bg1" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="#7dd3fc"/><stop offset="1" stop-color="#6366f1"/>
+            </linearGradient>
+          </defs>
+          <circle cx="17" cy="17" r="8" fill="url(#bg1)"/>
+          <path d="M13 36a8 8 0 0 1 1-16 10 10 0 0 1 19-2 7 7 0 0 1 1 18Z" fill="#e8f2ff" opacity=".92"/>
+          <path d="M24 27l-4 7h4l-2 6 7-9h-4l2-4z" fill="#38bdf8"/>
+        </svg>
+      </span>
+      <span class="brand-text"><b>Marmara</b><i>Hava</i></span>
+    </a>
+
+    <div class="search-wrap">
+      <div class="search" id="searchBox">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
+          <circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/>
+        </svg>
+        <input id="searchInput" type="search" placeholder="İl veya ilçe ara — örn. Kadıköy" autocomplete="off" spellcheck="false" aria-label="İl veya ilçe ara">
+        <kbd class="search-kbd">/</kbd>
+      </div>
+      <div class="suggest" id="suggest" hidden></div>
+    </div>
+
+    <div class="top-actions">
+      <button class="icon-btn" id="geoBtn" type="button" title="Konumumu kullan" aria-label="Konumumu kullan">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="6.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="2" fill="currentColor" stroke="none"/></svg>
+      </button>
+      <button class="icon-btn bell" id="notifBtn" type="button" title="Bildirimler" aria-label="Bildirimler">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M18 8a6 6 0 1 0-12 0c0 6-2 7-2 7h16s-2-1-2-7Z"/><path d="M10.5 20a2 2 0 0 0 3 0"/></svg>
+        <span class="bell-dot"></span>
+      </button>
+      <button class="icon-btn" id="refreshBtn" type="button" title="Yenile" aria-label="Yenile">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 11a8 8 0 1 0-2.3 5.6"/><path d="M20 4v7h-7"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <main>
+    <!-- ================= HERO ================= -->
+    <section class="hero">
+      <article class="now-card glass tilt reveal">
+        <div class="now-head">
+          <div class="loc-line">
+            <span class="pin-ico">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 21s7-5.5 7-11a7 7 0 1 0-14 0c0 5.5 7 11 7 11Z"/><circle cx="12" cy="10" r="2.6"/></svg>
+            </span>
+            <h1 id="locName">Konum alınıyor…</h1>
+            <span id="locDetail" class="loc-detail"></span>
+            <span class="live" title="Canlı veri"><i id="liveDot"></i>canlı</span>
+          </div>
+          <div class="now-date" id="nowDate">—</div>
+        </div>
+
+        <div class="now-main">
+          <div class="now-left">
+            <div class="temp-line">
+              <span class="temp-big" id="tempBig">--</span><span class="deg">°</span>
+            </div>
+            <div class="cond-line">
+              <span id="condLabel">—</span>
+              <span class="dot-sep">·</span>
+              <span id="feels"></span>
+            </div>
+            <div class="range-line" id="todayRange"></div>
+          </div>
+          <div class="now-icon" id="nowIcon"></div>
+        </div>
+
+        <div class="now-metrics" id="nowMetrics"></div>
+      </article>
+
+      <aside class="hero-side">
+        <article class="alert-card glass tilt reveal" id="alertCard">
+          <div class="alert-head">
+            <span class="alert-orb calm">✓</span>
+            <div><h2>Kontrol ediliyor…</h2><p>Yaklaşan yağış kütlesi aranıyor.</p></div>
+          </div>
+        </article>
+        <article class="sun-card glass tilt reveal" id="sunCard"></article>
+      </aside>
+    </section>
+
+    <!-- ================= SAATLİK ================= -->
+    <section class="panel glass reveal" id="hourlyPanel">
+      <div class="panel-head">
+        <div>
+          <h2>Saatlik tahmin</h2>
+          <p class="panel-sub" id="hourNote">—</p>
+        </div>
+        <span class="badge-soft">7 gün · saatlik</span>
+      </div>
+      <div class="day-strip" id="hourDays" role="tablist" aria-label="Gün seç"></div>
+      <div class="hourly-scroll" id="hourly"></div>
+    </section>
+
+    <!-- ================= GÜNLÜK ================= -->
+    <section class="panel glass reveal" id="dailyPanel">
+      <div class="panel-head">
+        <div>
+          <h2>7 günlük tahmin</h2>
+          <p class="panel-sub">En düşük / en yüksek sıcaklık ve yağış ihtimali</p>
+        </div>
+        <span class="badge-soft">Marmara · Türkiye</span>
+      </div>
+      <div class="daily" id="daily"></div>
+    </section>
+
+    <!-- ================= DETAYLAR ================= -->
+    <section class="panel glass reveal" id="detailPanel">
+      <div class="panel-head">
+        <div>
+          <h2>Detaylı ölçümler</h2>
+          <p class="panel-sub" id="updatedAt">—</p>
+        </div>
+      </div>
+      <div class="detail-grid" id="details"></div>
+    </section>
+
+    <!-- ================= HARİTA ================= -->
+    <section class="map-shell reveal" id="mapShell">
+      <div class="map-head">
+        <div>
+          <h2>Marmara Hava Haritası</h2>
+          <p>Radar kütleleri, 10 güne kadar günlük yağış, kar yağışı, birikim ölçeri, 3D animasyon ve hava asistanı</p>
+        </div>
+        <div class="map-tools">
+          <span class="map-date" id="mapDate"></span>
+          <label class="switch-row compact">
+            <input type="checkbox" id="mapLabels" checked>
+            <span class="switch-ui"></span>
+            <span>Şehirler</span>
+          </label>
+          <button class="icon-btn" id="mapFull" type="button" title="Haritayı büyüt" aria-label="Haritayı büyüt">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 9V4h5M20 15v5h-5M15 4h5v5M9 20H4v-5"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="map-body">
+        <div id="map"></div>
+
+        <div class="map-layers" id="mapLayers"></div>
+
+        <div class="map-days glass hidden" id="mapDays"></div>
+
+        <div class="map-legend glass" id="mapLegend"></div>
+
+        <div class="intensity-col glass hidden" id="intensityCol"></div>
+
+        <div class="radar-bar" id="radarBar"></div>
+        <div class="radar-bar snow-bar" id="snowBar"></div>
+
+        <div class="map-regions" id="mapRegions"></div>
+
+        <div class="map-loading-veil"><span class="spinner"></span><b>Katman yükleniyor…</b></div>
+      </div>
+
+      <div class="map-foot">
+        <span>Haritaya dokunarak herhangi bir noktanın havasını sorgulayabilirsin. Kar/yağış birikiminde bas: cm/mm ölçerini sürükle.</span>
+        <span class="map-credit">Radar: RainViewer · Katmanlar: OpenWeatherMap · Kar/yağış: Open-Meteo (ECMWF/GFS) · Asistan: AI</span>
+      </div>
+    </section>
+
+    <footer class="foot">
+      <div>
+        <b>Marmara Hava</b> · konum tabanlı hava durumu ve radar
+      </div>
+      <div class="foot-links">
+        <span>Veri: OpenWeatherMap · Open-Meteo · RainViewer</span>
+        <span>Harita: © Esri, OpenStreetMap katkıcıları</span>
+      </div>
+    </footer>
+  </main>
+</div>
+
+<!-- ================= KONUM MODALI ================= -->
+<div class="modal" id="locModal" hidden>
+  <div class="modal-card glass">
+    <div class="modal-ico">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="7"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none"/></svg>
+    </div>
+    <h2>Neredesin?</h2>
+    <p>Konumuna izin verirsen bulunduğun yeri otomatik seçer, yaklaşan yağmur/kar kütlesini bildiririm. İzin vermezsen il veya ilçe yazarak devam edebilirsin.</p>
+
+    <button class="btn primary wide" id="modalGeo" type="button">Konumumu kullan</button>
+
+    <div class="or"><span>veya</span></div>
+
+    <div class="modal-search">
+      <div class="search">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg>
+        <input id="modalSearch" type="search" placeholder="İl veya ilçe yaz — örn. Bursa, Nilüfer" autocomplete="off" aria-label="İl veya ilçe ara">
+      </div>
+      <div class="suggest" id="modalSuggest" hidden></div>
+    </div>
+
+    <button class="btn ghost wide" id="modalClose" type="button">Şimdilik İstanbul ile devam et</button>
+  </div>
+</div>
+
+<!-- ================= BİLDİRİM MODALI ================= -->
+<div class="modal" id="notifModal" hidden>
+  <div class="modal-card notif-card glass">
+    <button class="modal-x" id="notifClose" type="button" aria-label="Kapat">✕</button>
+    <div class="pop-head">
+      <h3>Hava uyarıları</h3>
+      <span class="pop-sub">Konumuna yaklaşan kütleler</span>
+    </div>
+    <div class="notif-status" id="notifStatus"></div>
+    <button class="btn primary wide" id="notifEnable" type="button">Bildirimleri aç</button>
+    <button class="btn ghost wide" id="notifTest" type="button">Test bildirimi gönder</button>
+    <label class="switch-row">
+      <input type="checkbox" id="notifWatch" checked>
+      <span class="switch-ui"></span>
+      <span>Otomatik uyarı takibi <i>5 dk'da bir</i></span>
+    </label>
+    <p class="tiny">Sekme veya tarayıcı açıkken çalışır. Tarayıcı tamamen kapalıyken bildirim için sunucu tarafı push gerekir.</p>
+  </div>
+</div>
+
+<div class="toasts" id="toasts" aria-live="polite"></div>
+<noscript>
+  <div class="noscript">Bu site için JavaScript gerekli. Lütfen tarayıcı ayarlarından etkinleştir.</div>
+</noscript>
+
+<script src="./vendor/leaflet/leaflet.js"></script>
+<script type="module" src="./js/app.js?v=2.0.0"></script>
+</body>
+</html>
